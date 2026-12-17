@@ -71,7 +71,7 @@ and real ATAK-CIV 4.6 on Waydroid:
 You need Python 3.11+ and at least one [RNode](https://unsigned.io/rnode/) (or any Reticulum interface).
 
 ```bash
-git clone https://github.com/<user>/atak-reticulum.git
+git clone https://github.com/antonigaudi/atak-reticulum.git
 cd atak-reticulum
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt

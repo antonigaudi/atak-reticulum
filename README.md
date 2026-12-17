@@ -72,7 +72,7 @@ Necesitas Python 3.11 o superior y al menos un [RNode](https://unsigned.io/rnode
 Reticulum).
 
 ```bash
-git clone https://github.com/<usuario>/atak-reticulum.git
+git clone https://github.com/antonigaudi/atak-reticulum.git
 cd atak-reticulum
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt
