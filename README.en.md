@@ -1,0 +1,140 @@
+<div align="center">
+
+# atak-reticulum
+
+**ATAK with no internet, no server and no coverage.<br>
+ATAK positions, GeoChat and markers over LoRa radio on [Reticulum](https://reticulum.network/).**
+
+[🇪🇸 Español](README.md) · 🇬🇧 English
+
+![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=for-the-badge)
+![Python 3.11+](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![Status: tested over the air](https://img.shields.io/badge/status-tested_over_the_air-2ea44f?style=for-the-badge)
+
+![ATAK-CIV 4.6](https://img.shields.io/badge/ATAK--CIV-4.6-6b7d2b?style=flat-square)
+![Reticulum 1.6.2](https://img.shields.io/badge/Reticulum-1.6.2-8a4fbe?style=flat-square)
+![RNode LoRa 433](https://img.shields.io/badge/RNode-LoRa_433_MHz-orange?style=flat-square)
+![ATAK unmodified](https://img.shields.io/badge/ATAK-unmodified-555?style=flat-square)
+
+Docs (Spanish): [Architecture](docs/ARQUITECTURA.md) · [Packet format](docs/FORMATO.md) · [Tests](docs/PRUEBAS.md) · [Amateur radio](docs/RADIOAFICIONADO.md)
+
+</div>
+
+## The idea
+
+ATAK needs a **TAK Server** (or a multicast IP network) to share positions and messages. Out in the field, with no
+coverage, there isn't one. Reticulum works there: it is an encrypted, infrastructure-free network stack that runs
+just as well over LoRa, packet radio, serial or TCP.
+
+**atak-reticulum** is a **bridge**. It acts as a local mini TAK Server for ATAK and carries every CoT event over
+Reticulum, compressed to fit in a single radio packet.
+
+```
+  ATAK (phone / Waydroid)                                            ATAK (other device)
+        │  CoT XML over TCP                                                 ▲
+        ▼                                                                   │
+  ┌──────────────┐   ~110 B    ┌────────┐  LoRa 433  ┌────────┐   ~110 B   ┌──────────────┐
+  │  puente.py   │ ──────────► │ RNode  │ ))))  (((( │ RNode  │ ─────────► │  puente.py   │
+  │ (TAK Server) │  Reticulum  └────────┘            └────────┘ Reticulum  │ (TAK Server) │
+  └──────────────┘                                                         └──────────────┘
+```
+
+- **ATAK is not modified.** It connects as it would to any TAK server, over plain TCP.
+- **One event, one packet.** An ATAK PLI is ~685 B of XML and goes on air as **111 B**.
+- **Built for slow links.** Own positions are rate-limited (one every 30 s, sooner if you move more than 50 m), and
+  ATAK pings are answered locally so they never reach the air.
+- **Any Reticulum interface**: RNode LoRa (tested), KISS/Direwolf at 1200 baud, serial, TCP, I2P…
+
+## Status
+
+Tested on **16 December 2026** with two RNodes (Heltec LoRa32 v2) on 433.575 MHz (BW 125 kHz, SF8, CR 4/5, 10 dBm)
+and real ATAK-CIV 4.6 on Waydroid:
+
+| Test | Result |
+|---|---|
+| PLI A → B and B → A | ✅ contact shows on the other map |
+| GeoChat (*All Chat Rooms*) | ✅ |
+| Markers (hostile points, etc.) | ✅ |
+| ATAK ping/pong answered locally | ✅ no airtime used |
+| PLI rate limiting (30 s / 50 m) | ✅ |
+| Cache for late clients (honours `stale`) | ✅ |
+| Link | RSSI −52…−57 dBm, SNR ≈ 12 dB |
+
+| CoT event | ATAK XML | On air | RNS limit (plain) |
+|---|---:|---:|---:|
+| Position (PLI) | 685 B | **111 B** | 464 B |
+| GeoChat | 916 B | **188 B** | 464 B |
+| Marker | 613 B | **213 B** | 464 B |
+
+## Quick start
+
+You need Python 3.11+ and at least one [RNode](https://unsigned.io/rnode/) (or any Reticulum interface).
+
+```bash
+git clone https://github.com/<user>/atak-reticulum.git
+cd atak-reticulum
+python3 -m venv venv
+venv/bin/pip install -r requirements.txt
+
+# Check the serial port and frequency in nodos/nodoA/config
+venv/bin/python puente.py --rnsconfig nodos/nodoA --port 8087
+```
+
+In ATAK: **Settings → Network → TAK Servers → Add**, with the PC's IP, port `8087` and protocol **TCP**. You can also
+import [`atak/puente-reticulum.pref`](atak/puente-reticulum.pref) with *Import → Local SD* (edit the IP first).
+
+To test on one PC with two RNodes, [`arrancar.sh`](arrancar.sh) starts nodes A (`:8087`) and B (`:8088`), and
+[`pruebas/cliente_prueba.py`](pruebas/cliente_prueba.py) acts as a second ATAK:
+
+```bash
+./arrancar.sh
+venv/bin/python pruebas/cliente_prueba.py --port 8088 --send pli,chat,marker --callsign BRAVO-1
+```
+
+### `puente.py` options
+
+| Option | Default | What it does |
+|---|---|---|
+| `--rnsconfig DIR` | `~/.reticulum` | Reticulum config used by the bridge |
+| `--host`, `--port` | `0.0.0.0`, `8087` | Where it listens for ATAK |
+| `--pli-interval S` | `30` | Minimum seconds between own positions |
+| `--pli-distance M` | `50` | Metres moved that send the position early |
+| `--stats-interval S` | `300` | How often stats are logged (0 = never) |
+| `-v` | | Verbose logging |
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+Codec tests need no radio.
+
+## Amateur radio
+
+On amateur bands **encryption is not allowed** and you **must identify with your callsign**. That is why the bridge
+uses a **PLAIN** (unencrypted) Reticulum destination. Do not enable ATAK encryption, and set `id_callsign` on the
+interface.
+
+> [!WARNING]
+> Only use frequencies and power levels allowed in your country and by your licence. 433 MHz is shared by amateur
+> radio and short-range devices (SRD), with different limits for each.
+
+## Roadmap
+
+- [x] CoT ↔ Reticulum bridge with a compact codec
+- [x] Tested with two LoRa RNodes and real ATAK
+- [ ] Quansheng UV-K5 handheld via Direwolf (AFSK 1200, KISS) with callsign ID
+- [ ] Direct messages and chat groups per destination
+- [ ] Large events (drawings, routes) split into Reticulum resources
+- [ ] **ATAK plugin** that runs the bridge on the phone (RNode over USB/Bluetooth)
+- [ ] Package for Raspberry Pi / Termux
+
+## Credits
+
+- [Reticulum](https://reticulum.network/) and [RNode](https://unsigned.io/rnode/) by Mark Qvist.
+- [ATAK-CIV](https://tak.gov/) by the TAK Product Center. This project is not affiliated with or endorsed by either.
+
+## License
+
+[GPL-3.0-or-later](LICENSE).

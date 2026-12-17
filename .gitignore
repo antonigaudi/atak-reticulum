@@ -1,0 +1,13 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+logs/
+*.log
+*.out
+# Estado de Reticulum: contiene identidades privadas (transport_identity)
+nodos/*/storage/
+nodos/*/interfaces/
+# Notas de trabajo locales
+NOTAS.md
+.obsidian/

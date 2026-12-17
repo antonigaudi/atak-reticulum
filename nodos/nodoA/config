@@ -1,0 +1,22 @@
+# Nodo A — RNode (probado con Heltec LoRa32 v2) en /dev/ttyUSB0
+# Ajusta frequency/txpower a lo que permita tu licencia o la normativa SRD.
+# Instancia RNS independiente: sin instancia compartida y SIN AutoInterface,
+# para que el único camino posible entre nodos sea la radio LoRa.
+[reticulum]
+  enable_transport = False
+  share_instance = No
+  panic_on_interface_error = No
+
+[logging]
+  loglevel = 4
+
+[interfaces]
+  [[RNode LoRa 433]]
+    type = RNodeInterface
+    enabled = yes
+    port = /dev/ttyUSB0
+    frequency = 433575000
+    bandwidth = 125000
+    txpower = 10
+    spreadingfactor = 8
+    codingrate = 5
