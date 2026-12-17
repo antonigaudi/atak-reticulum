@@ -33,15 +33,7 @@ de bien sobre LoRa, packet radio, serie o TCP.
 **atak-reticulum** es un **puente**: hace de mini TAK Server local para ATAK y lleva cada evento CoT por Reticulum,
 comprimido para que quepa en un solo paquete de radio.
 
-```
-  ATAK (móvil / Waydroid)                                            ATAK (otro equipo)
-        │  CoT XML por TCP                                                  ▲
-        ▼                                                                   │
-  ┌──────────────┐   ~110 B    ┌────────┐    LoRa    ┌────────┐   ~110 B   ┌──────────────┐
-  │  puente.py   │ ──────────► │ RNode  │ ))))  (((( │ RNode  │ ─────────► │  puente.py   │
-  │ (TAK Server) │  Reticulum  └────────┘            └────────┘ Reticulum  │ (TAK Server) │
-  └──────────────┘                                                         └──────────────┘
-```
+<p align="center"><img src="docs/img/arquitectura.png" width="100%" alt="Diagrama: ATAK se conecta por TCP a puente.py, que comprime cada evento CoT de 685 a 111 B y lo envía por Reticulum y un RNode LoRa al otro equipo"></p>
 
 - **ATAK no se modifica.** Se conecta como a cualquier servidor TAK, por TCP y sin TLS.
 - **Cada evento cabe en un paquete.** Un PLI de ATAK ocupa ~685 B en XML y sale por radio en **111 B**.

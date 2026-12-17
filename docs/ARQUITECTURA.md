@@ -1,5 +1,9 @@
 # Arquitectura
 
+![Diagrama de arquitectura](img/arquitectura.png)
+
+El diagrama se genera con `python3 docs/img/make_diagram.py` (español e inglés).
+
 ## Piezas
 
 | Archivo | Qué hace |
