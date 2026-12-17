@@ -13,10 +13,10 @@ Posiciones, GeoChat y marcadores de ATAK por radio LoRa sobre [Reticulum](https:
 
 ![ATAK-CIV 4.6](https://img.shields.io/badge/ATAK--CIV-4.6-6b7d2b?style=flat-square)
 ![Reticulum 1.6.2](https://img.shields.io/badge/Reticulum-1.6.2-8a4fbe?style=flat-square)
-![RNode LoRa 433](https://img.shields.io/badge/RNode-LoRa_433_MHz-orange?style=flat-square)
+![RNode LoRa 433 / 868 / 915](https://img.shields.io/badge/RNode_LoRa-433,_868,_915_MHz-orange?style=flat-square)
 ![Sin dependencias en ATAK](https://img.shields.io/badge/ATAK-sin_modificar-555?style=flat-square)
 
-[Arquitectura](docs/ARQUITECTURA.md) · [Formato del paquete](docs/FORMATO.md) · [Pruebas](docs/PRUEBAS.md) · [Radioaficionados](docs/RADIOAFICIONADO.md) · [Hoja de ruta](#hoja-de-ruta)
+[Arquitectura](docs/ARQUITECTURA.md) · [Formato del paquete](docs/FORMATO.md) · [Pruebas](docs/PRUEBAS.md) · [Bandas](#bandas-lora) · [Radioaficionados](docs/RADIOAFICIONADO.md) · [Hoja de ruta](#hoja-de-ruta)
 
 </div>
 
@@ -33,7 +33,7 @@ comprimido para que quepa en un solo paquete de radio.
   ATAK (móvil / Waydroid)                                            ATAK (otro equipo)
         │  CoT XML por TCP                                                  ▲
         ▼                                                                   │
-  ┌──────────────┐   ~110 B    ┌────────┐  LoRa 433  ┌────────┐   ~110 B   ┌──────────────┐
+  ┌──────────────┐   ~110 B    ┌────────┐    LoRa    ┌────────┐   ~110 B   ┌──────────────┐
   │  puente.py   │ ──────────► │ RNode  │ ))))  (((( │ RNode  │ ─────────► │  puente.py   │
   │ (TAK Server) │  Reticulum  └────────┘            └────────┘ Reticulum  │ (TAK Server) │
   └──────────────┘                                                         └──────────────┘
@@ -43,7 +43,7 @@ comprimido para que quepa en un solo paquete de radio.
 - **Cada evento cabe en un paquete.** Un PLI de ATAK ocupa ~685 B en XML y sale por radio en **111 B**.
 - **Pensado para enlaces lentos.** Limita las posiciones propias (1 cada 30 s, o antes si te mueves más de 50 m) y
   responde a los pings de ATAK en local para que no salgan al aire.
-- **Sirve cualquier interfaz de Reticulum**: RNode LoRa (lo probado), KISS/Direwolf a 1200 baudios, serie, TCP, I2P…
+- **LoRa en 433, 868/869 y 915 MHz** con cualquier RNode, y **cualquier otra interfaz de Reticulum**: KISS/Direwolf a 1200 baudios, serie, TCP, I2P…
 
 ## Estado
 
@@ -111,6 +111,31 @@ python3 -m unittest discover -s tests -v
 
 Las pruebas del códec no necesitan radio. Las pruebas con hardware están en [docs/PRUEBAS.md](docs/PRUEBAS.md).
 
+## Bandas LoRa
+
+El puente no depende de la frecuencia: la radio la gestiona Reticulum. Funciona en las tres bandas habituales de
+LoRa, solo hay que usar un RNode de esa banda (las placas vienen en versión 433 o 868/915 MHz) y cambiar
+`frequency` y `txpower` en la configuración del nodo.
+
+| Banda | Región | Ejemplo de `frequency` | Notas |
+|---|---|---|---|
+| **433 MHz** | Europa y otras | `433575000` | SRD 10 mW, o radioaficionado con licencia. **Banda probada.** |
+| **868/869 MHz** | Europa (EU868) | `869525000` | Sub-banda 869,4–869,65 MHz: hasta 500 mW y 10 % de ciclo de trabajo |
+| **915 MHz** | América, Australia (ISM 902–928) | `914875000` | Más potencia permitida; revisa la norma de tu país |
+
+```ini
+[[RNode LoRa 869]]
+  type = RNodeInterface
+  port = /dev/ttyUSB0
+  frequency = 869525000
+  bandwidth = 125000
+  txpower = 14
+  spreadingfactor = 8
+  codingrate = 5
+```
+
+Todos los nodos de la red tienen que usar la misma frecuencia, ancho de banda, SF y CR.
+
 ## Radioaficionados
 
 En las bandas de radioaficionado **no se puede cifrar** y hay que **identificarse con el indicativo**. Por eso el
@@ -118,8 +143,8 @@ puente usa un destino Reticulum **PLAIN** (sin cifrar). No actives el cifrado de
 la interfaz. Más detalles en [docs/RADIOAFICIONADO.md](docs/RADIOAFICIONADO.md).
 
 > [!WARNING]
-> Usa solo frecuencias y potencias permitidas en tu país y con tu licencia. 433 MHz es una banda de
-> radioaficionado y de dispositivos de corto alcance (SRD) con límites distintos en cada caso.
+> Usa solo frecuencias y potencias permitidas en tu país y con tu licencia. Cada banda tiene sus límites de
+> potencia y ciclo de trabajo, y en 433 MHz también son distintos para SRD y para radioaficionado.
 
 ## Hoja de ruta
 

@@ -13,7 +13,7 @@ ATAK positions, GeoChat and markers over LoRa radio on [Reticulum](https://retic
 
 ![ATAK-CIV 4.6](https://img.shields.io/badge/ATAK--CIV-4.6-6b7d2b?style=flat-square)
 ![Reticulum 1.6.2](https://img.shields.io/badge/Reticulum-1.6.2-8a4fbe?style=flat-square)
-![RNode LoRa 433](https://img.shields.io/badge/RNode-LoRa_433_MHz-orange?style=flat-square)
+![RNode LoRa 433 / 868 / 915](https://img.shields.io/badge/RNode_LoRa-433,_868,_915_MHz-orange?style=flat-square)
 ![ATAK unmodified](https://img.shields.io/badge/ATAK-unmodified-555?style=flat-square)
 
 Docs (Spanish): [Architecture](docs/ARQUITECTURA.md) · [Packet format](docs/FORMATO.md) · [Tests](docs/PRUEBAS.md) · [Amateur radio](docs/RADIOAFICIONADO.md)
@@ -33,7 +33,7 @@ Reticulum, compressed to fit in a single radio packet.
   ATAK (phone / Waydroid)                                            ATAK (other device)
         │  CoT XML over TCP                                                 ▲
         ▼                                                                   │
-  ┌──────────────┐   ~110 B    ┌────────┐  LoRa 433  ┌────────┐   ~110 B   ┌──────────────┐
+  ┌──────────────┐   ~110 B    ┌────────┐    LoRa    ┌────────┐   ~110 B   ┌──────────────┐
   │  puente.py   │ ──────────► │ RNode  │ ))))  (((( │ RNode  │ ─────────► │  puente.py   │
   │ (TAK Server) │  Reticulum  └────────┘            └────────┘ Reticulum  │ (TAK Server) │
   └──────────────┘                                                         └──────────────┘
@@ -43,7 +43,7 @@ Reticulum, compressed to fit in a single radio packet.
 - **One event, one packet.** An ATAK PLI is ~685 B of XML and goes on air as **111 B**.
 - **Built for slow links.** Own positions are rate-limited (one every 30 s, sooner if you move more than 50 m), and
   ATAK pings are answered locally so they never reach the air.
-- **Any Reticulum interface**: RNode LoRa (tested), KISS/Direwolf at 1200 baud, serial, TCP, I2P…
+- **LoRa on 433, 868/869 and 915 MHz** with any RNode, and **any other Reticulum interface**: KISS/Direwolf at 1200 baud, serial, TCP, I2P…
 
 ## Status
 
@@ -110,6 +110,31 @@ python3 -m unittest discover -s tests -v
 
 Codec tests need no radio.
 
+## LoRa bands
+
+The bridge does not care about the frequency: Reticulum handles the radio. It works on the three common LoRa bands;
+you just need an RNode for that band (boards come in 433 or 868/915 MHz versions) and to change `frequency` and
+`txpower` in the node config.
+
+| Band | Region | Example `frequency` | Notes |
+|---|---|---|---|
+| **433 MHz** | Europe and others | `433575000` | SRD 10 mW, or amateur radio with a licence. **Tested band.** |
+| **868/869 MHz** | Europe (EU868) | `869525000` | 869.4–869.65 MHz sub-band: up to 500 mW, 10 % duty cycle |
+| **915 MHz** | Americas, Australia (ISM 902–928) | `914875000` | Higher power allowed; check your local rules |
+
+```ini
+[[RNode LoRa 869]]
+  type = RNodeInterface
+  port = /dev/ttyUSB0
+  frequency = 869525000
+  bandwidth = 125000
+  txpower = 14
+  spreadingfactor = 8
+  codingrate = 5
+```
+
+Every node on the network must use the same frequency, bandwidth, SF and CR.
+
 ## Amateur radio
 
 On amateur bands **encryption is not allowed** and you **must identify with your callsign**. That is why the bridge
@@ -117,8 +142,8 @@ uses a **PLAIN** (unencrypted) Reticulum destination. Do not enable ATAK encrypt
 interface.
 
 > [!WARNING]
-> Only use frequencies and power levels allowed in your country and by your licence. 433 MHz is shared by amateur
-> radio and short-range devices (SRD), with different limits for each.
+> Only use frequencies and power levels allowed in your country and by your licence. Each band has its own power
+> and duty-cycle limits, and at 433 MHz they differ for SRD and amateur radio.
 
 ## Roadmap
 
