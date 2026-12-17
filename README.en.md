@@ -16,6 +16,10 @@ ATAK positions, GeoChat and markers over LoRa radio on [Reticulum](https://retic
 ![RNode LoRa 433 / 868 / 915](https://img.shields.io/badge/RNode_LoRa-433,_868,_915_MHz-orange?style=flat-square)
 ![ATAK unmodified](https://img.shields.io/badge/ATAK-unmodified-555?style=flat-square)
 
+<img src="docs/img/atak-geochat-lora.png" width="100%" alt="ATAK-CIV showing contact BRAVO-1 on the map and its GeoChat message received over LoRa 433 MHz">
+
+<sub>Real ATAK-CIV on Waydroid: BRAVO-1 shows up on the map and its GeoChat arrives over LoRa 433 MHz via Reticulum (test of 16 Dec 2026).</sub>
+
 Docs (Spanish): [Architecture](docs/ARQUITECTURA.md) · [Packet format](docs/FORMATO.md) · [Tests](docs/PRUEBAS.md) · [Amateur radio](docs/RADIOAFICIONADO.md)
 
 </div>
