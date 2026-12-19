@@ -161,6 +161,18 @@ authenticated with HMAC-SHA256. Packets with a different key, or tampered ones, 
 - **The key is everything:** whoever has it can read and send on the network. If a device is lost, generate a new
   one and redistribute it.
 
+Tested on **19 December 2026** with both RNodes on 433.575 MHz. With the same key, all 6 test events arrive in both
+directions. When one node is restarted with another key, it receives nothing, even on the same radio and frequency.
+
+<img src="docs/img/pruebas/atak-cifrado-mapa-chat.png" width="100%" alt="ATAK-CIV showing BRAVO-1 and its marker on the Madrid map, and the GeoChat with messages received over encrypted LoRa">
+
+<sub>ATAK-CIV on Waydroid: BRAVO-1, its marker and its GeoChat messages arrive over LoRa 433 MHz, AES-256 encrypted.</sub>
+
+<img src="docs/img/pruebas/cifrado-lora-433.png" width="100%" alt="Logs of both bridges: 6 of 6 events received with the same key, 0 with a different key">
+
+<sub>Logs from both nodes (in Spanish). At the bottom, node B with another key receives nothing. More details in
+[docs/PRUEBAS.md](docs/PRUEBAS.md#cifrado-19-12-2026).</sub>
+
 ## Amateur radio
 
 On amateur bands **encryption is not allowed** and you **must identify with your callsign**. There, use

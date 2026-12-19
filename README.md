@@ -161,6 +161,19 @@ con HMAC-SHA256. Un paquete con otra clave, o manipulado, se descarta.
   mantenlo en el mismo equipo o en una red local de confianza.
 - **La clave lo es todo:** quien la tenga lee y envía en la red. Si se pierde un equipo, genera otra y repártela.
 
+Probado el **19 de diciembre de 2026** con los dos RNode en 433,575 MHz. Con la misma clave llegan los 6 eventos de
+prueba en los dos sentidos. Al reiniciar un nodo con otra clave, no recibe nada, aunque use la misma radio y la misma
+frecuencia.
+
+<img src="docs/img/pruebas/atak-cifrado-mapa-chat.png" width="100%" alt="ATAK-CIV con BRAVO-1 y su marcador en el mapa de Madrid y el GeoChat con los mensajes recibidos por LoRa cifrada">
+
+<sub>ATAK-CIV en Waydroid: BRAVO-1, su marcador y sus GeoChat llegan por LoRa 433 MHz cifrados con AES-256.</sub>
+
+<img src="docs/img/pruebas/cifrado-lora-433.png" width="100%" alt="Registros de los dos puentes: 6 de 6 eventos recibidos con la misma clave y 0 con otra clave">
+
+<sub>Registros de los dos nodos. Abajo, el nodo B con otra clave no recibe nada. Más detalles en
+[docs/PRUEBAS.md](docs/PRUEBAS.md#cifrado-19-12-2026).</sub>
+
 ## Radioaficionados
 
 En las bandas de radioaficionado **no se puede cifrar** y hay que **identificarse con el indicativo**. Ahí usa
