@@ -2,8 +2,8 @@
 
 En la mayoría de países, en las bandas de radioaficionado:
 
-- **No se permite cifrar** el contenido. El puente usa un destino Reticulum `PLAIN` y no cifra nada. No actives el
-  cifrado de ATAK ni de los paquetes de datos.
+- **No se permite cifrar** el contenido. Arranca el puente con `--sin-cifrar`: usa un destino Reticulum `PLAIN` y
+  no cifra nada. No actives el cifrado de ATAK. (En las bandas ISM/SRD sí se puede cifrar: usa `--clave`.)
 - **Hay que identificarse** con el indicativo cada cierto tiempo. Las interfaces `KISSInterface` y `AX25KISSInterface`
   de Reticulum lo hacen solas:
 

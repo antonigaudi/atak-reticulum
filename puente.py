@@ -4,17 +4,23 @@
 ATAK se conecta por TCP sin TLS (Ajustes > Red > Servidores TAK, protocolo
 TCP) a este puente. Cada evento CoT que llega de ATAK:
   - se reenvía al resto de clientes ATAK conectados a este mismo puente;
-  - se comprime (cotcodec) y se difunde por Reticulum en un destino PLAIN.
+  - se comprime (cotcodec) y se difunde por Reticulum.
 Lo que llega por Reticulum se descomprime y se entrega a todos los clientes.
 
+Por defecto el tráfico de radio va cifrado (destino GROUP, AES-256 + HMAC) con
+una clave compartida por todos los puentes de la red. Con --sin-cifrar usa un
+destino PLAIN, obligatorio en bandas de radioaficionado.
+
 Uso:
-    venv/bin/python puente.py --rnsconfig nodos/nodoA --port 8087
+    venv/bin/python puente.py --generar-clave red.clave   # una vez; copiar a cada nodo
+    venv/bin/python puente.py --rnsconfig nodos/nodoA --port 8087 --clave red.clave
 """
 
 import argparse
 import asyncio
 import logging
 import math
+import os
 import signal
 import sys
 import threading
@@ -28,6 +34,38 @@ APP_NAME = "atakcot"
 ASPECT = "broadcast"
 
 log = logging.getLogger("puente")
+
+KEY_LEN = 64  # AES-256-CBC + HMAC-SHA256 (RNS Token)
+
+
+def generate_key(path):
+    """Crea un fichero de clave nuevo (hex, solo legible por el dueño)."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(os.urandom(KEY_LEN).hex() + "\n")
+
+
+def group_identity(key):
+    """Identidad RNS determinista a partir de la clave de red.
+
+    Solo sirve para que el hash del destino GROUP sea común a todos los puentes;
+    el cifrado lo hace la propia clave (RNS Token). Se usa HKDF para que la
+    identidad no revele nada de la clave.
+    """
+    prv = RNS.Cryptography.hkdf(length=64, derive_from=key, salt=b"atakcot-group-identity")
+    return RNS.Identity.from_bytes(prv)
+
+
+def load_key(path):
+    with open(path) as f:
+        txt = f.read().strip()
+    try:
+        key = bytes.fromhex(txt)
+    except ValueError:
+        raise ValueError(f"{path}: la clave debe estar en hexadecimal")
+    if len(key) != KEY_LEN:
+        raise ValueError(f"{path}: la clave debe tener {KEY_LEN} bytes ({KEY_LEN * 2} caracteres hex)")
+    return key
 
 
 def dist_m(lat1, lon1, lat2, lon2):
@@ -54,21 +92,35 @@ class Bridge:
     def start_rns(self):
         self.reticulum = RNS.Reticulum(configdir=self.args.rnsconfig,
                                        loglevel=self.args.rnsloglevel)
-        # PLAIN: sin cifrar y sin identidad; el hash depende solo del nombre,
-        # así que todos los puentes comparten el mismo destino.
-        self.rx_dest = RNS.Destination(None, RNS.Destination.IN, RNS.Destination.PLAIN,
-                                       APP_NAME, ASPECT)
+        # Todos los puentes de una red deben compartir el mismo hash de destino.
+        # PLAIN: sin identidad, el hash depende solo del nombre y va en claro.
+        # GROUP: cifra con la clave común; RNS le exige una identidad, que se
+        # deriva de la clave (misma clave -> misma identidad -> mismo hash; otra
+        # clave -> otro destino, así que redes distintas no se ven entre sí).
+        key = self.args.key
+        if key is None:
+            dtype, ident = RNS.Destination.PLAIN, None
+        else:
+            dtype, ident = RNS.Destination.GROUP, group_identity(key)
+        self.rx_dest = RNS.Destination(ident, RNS.Destination.IN, dtype, APP_NAME, ASPECT)
+        self.tx_dest = RNS.Destination(ident, RNS.Destination.OUT, dtype, APP_NAME, ASPECT)
+        if key is not None:
+            self.rx_dest.load_private_key(key)
+            self.tx_dest.load_private_key(key)
+            self.mdu = RNS.Packet.ENCRYPTED_MDU
+        else:
+            self.mdu = RNS.Packet.PLAIN_MDU
         self.rx_dest.set_packet_callback(self.on_rns_packet)
-        self.tx_dest = RNS.Destination(None, RNS.Destination.OUT, RNS.Destination.PLAIN,
-                                       APP_NAME, ASPECT)
-        log.info("Destino RNS %s  interfaces: %s", RNS.prettyhexrep(self.rx_dest.hash),
+        log.info("Destino RNS %s (%s, máx. %d B)  interfaces: %s",
+                 RNS.prettyhexrep(self.rx_dest.hash),
+                 "SIN CIFRAR" if key is None else "cifrado AES-256", self.mdu,
                  ", ".join(str(i) for i in RNS.Transport.interfaces))
 
     def rns_send(self, payload, uid):
-        if len(payload) > RNS.Packet.PLAIN_MDU:
+        if len(payload) > self.mdu:
             self.stats["drop_big"] += 1
             log.warning("Evento %s demasiado grande (%d B > %d), descartado",
-                        uid, len(payload), RNS.Packet.PLAIN_MDU)
+                        uid, len(payload), self.mdu)
             return
         with self.tx_lock:
             RNS.Packet(self.tx_dest, payload, create_receipt=False).send()
@@ -209,7 +261,32 @@ def main():
     ap.add_argument("--stats-interval", type=float, default=300.0)
     ap.add_argument("--rnsloglevel", type=int, default=RNS.LOG_NOTICE)
     ap.add_argument("-v", "--verbose", action="store_true")
+    cif = ap.add_mutually_exclusive_group()
+    cif.add_argument("--clave", metavar="FICHERO",
+                     help="Clave de la red (la misma en todos los puentes); cifra la radio")
+    cif.add_argument("--sin-cifrar", action="store_true",
+                     help="No cifrar (obligatorio en bandas de radioaficionado)")
+    cif.add_argument("--generar-clave", metavar="FICHERO",
+                     help="Crea un fichero de clave nuevo y sale")
     args = ap.parse_args()
+    if args.generar_clave:
+        try:
+            generate_key(args.generar_clave)
+        except FileExistsError:
+            ap.error(f"{args.generar_clave} ya existe; no se sobrescribe")
+        print(f"Clave creada en {args.generar_clave}. Cópiala a cada puente de la red "
+              "por un medio seguro (no por radio).")
+        sys.exit(0)
+    if args.clave:
+        try:
+            args.key = load_key(args.clave)
+        except (OSError, ValueError) as e:
+            ap.error(str(e))
+    elif args.sin_cifrar:
+        args.key = None
+    else:
+        ap.error("indica --clave FICHERO (crea una con --generar-clave) o --sin-cifrar "
+                 "(solo para bandas de radioaficionado)")
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     try:

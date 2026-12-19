@@ -11,3 +11,5 @@ nodos/*/interfaces/
 # Notas de trabajo locales
 NOTAS.md
 .obsidian/
+# Claves de cifrado de la red (puente.py --generar-clave)
+*.clave

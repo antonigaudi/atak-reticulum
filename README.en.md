@@ -36,6 +36,8 @@ Reticulum, compressed to fit in a single radio packet.
 <p align="center"><img src="docs/img/architecture.en.png" width="100%" alt="Diagram: ATAK connects over TCP to puente.py, which compresses each CoT event from 685 to 111 B and sends it over Reticulum and a LoRa RNode to the other device"></p>
 
 - **ATAK is not modified.** It connects as it would to any TAK server, over plain TCP.
+- **Encrypted over the air.** AES-256 + HMAC with a key shared by the network, like a Meshtastic channel PSK.
+  Without the key, positions and chats cannot be read.
 - **One event, one packet.** An ATAK PLI is ~685 B of XML and goes on air as **111 B**.
 - **Built for slow links.** Own positions are rate-limited (one every 30 s, sooner if you move more than 50 m), and
   ATAK pings are answered locally so they never reach the air.
@@ -54,13 +56,17 @@ and real ATAK-CIV 4.6 on Waydroid:
 | ATAK ping/pong answered locally | ✅ no airtime used |
 | PLI rate limiting (30 s / 50 m) | ✅ |
 | Cache for late clients (honours `stale`) | ✅ |
+| AES-256 encryption over the air; a node with another key receives nothing (2026-12-19) | ✅ [screenshots](docs/PRUEBAS.md#cifrado-19-12-2026) |
 | Link | RSSI −52…−57 dBm, SNR ≈ 12 dB |
 
-| CoT event | ATAK XML | On air | RNS limit (plain) |
+| CoT event | ATAK XML | Compressed | On air, encrypted |
 |---|---:|---:|---:|
-| Position (PLI) | 685 B | **111 B** | 464 B |
-| GeoChat | 916 B | **188 B** | 464 B |
-| Marker | 613 B | **213 B** | 464 B |
+| Position (PLI) | 685 B | **111 B** | 160 B |
+| GeoChat | 916 B | **188 B** | 240 B |
+| Marker | 613 B | **213 B** | 272 B |
+
+A compressed event can be up to 383 B when encrypted (464 B unencrypted). Encryption adds 48–64 B: IV, padding and
+HMAC.
 
 ## Quick start
 
@@ -72,14 +78,21 @@ cd atak-reticulum
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt
 
+# Create the network key ONCE and copy it to every device (USB, scp…; never over the air)
+venv/bin/python puente.py --generar-clave red.clave
+
 # Check the serial port and frequency in nodos/nodoA/config
-venv/bin/python puente.py --rnsconfig nodos/nodoA --port 8087
+venv/bin/python puente.py --rnsconfig nodos/nodoA --port 8087 --clave red.clave
 ```
+
+Every bridge on the network must use **the same key file**. A bridge with a different key uses a different
+Reticulum address and does not see the traffic. `*.clave` files are in `.gitignore`.
 
 In ATAK: **Settings → Network → TAK Servers → Add**, with the PC's IP, port `8087` and protocol **TCP**. You can also
 import [`atak/puente-reticulum.pref`](atak/puente-reticulum.pref) with *Import → Local SD* (edit the IP first).
 
-To test on one PC with two RNodes, [`arrancar.sh`](arrancar.sh) starts nodes A (`:8087`) and B (`:8088`), and
+To test on one PC with two RNodes, [`arrancar.sh`](arrancar.sh) starts nodes A (`:8087`) and B (`:8088`) with the
+key `nodos/red.clave` (created if missing), and
 [`pruebas/cliente_prueba.py`](pruebas/cliente_prueba.py) acts as a second ATAK:
 
 ```bash
@@ -91,12 +104,17 @@ venv/bin/python pruebas/cliente_prueba.py --port 8088 --send pli,chat,marker --c
 
 | Option | Default | What it does |
 |---|---|---|
+| `--clave FILE` | | Network key: encrypts everything sent over the air |
+| `--generar-clave FILE` | | Creates a new key (never overwrites) and exits |
+| `--sin-cifrar` | | No encryption, for amateur bands only |
 | `--rnsconfig DIR` | `~/.reticulum` | Reticulum config used by the bridge |
 | `--host`, `--port` | `0.0.0.0`, `8087` | Where it listens for ATAK |
 | `--pli-interval S` | `30` | Minimum seconds between own positions |
 | `--pli-distance M` | `50` | Metres moved that send the position early |
 | `--stats-interval S` | `300` | How often stats are logged (0 = never) |
 | `-v` | | Verbose logging |
+
+You must pass either `--clave` or `--sin-cifrar`: the bridge never runs unencrypted by accident.
 
 ## Tests
 
@@ -131,11 +149,22 @@ you just need an RNode for that band (boards come in 433 or 868/915 MHz versions
 
 Every node on the network must use the same frequency, bandwidth, SF and CR.
 
+## Encryption
+
+ISM/SRD bands (433 MHz SRD, 868/869 MHz, 915 MHz) allow encryption, just as Meshtastic and MeshCore use it. With
+`--clave`, the bridge uses a Reticulum **GROUP** destination: every packet is encrypted with AES-256-CBC and
+authenticated with HMAC-SHA256. Packets with a different key, or tampered ones, are dropped.
+
+- **What it protects:** the content (positions, callsigns, chats, markers).
+- **What it does not:** the fact that someone is transmitting, or packet sizes. The ATAK → bridge hop is TCP without
+  TLS: keep it on the same device or a trusted local network.
+- **The key is everything:** whoever has it can read and send on the network. If a device is lost, generate a new
+  one and redistribute it.
+
 ## Amateur radio
 
-On amateur bands **encryption is not allowed** and you **must identify with your callsign**. That is why the bridge
-uses a **PLAIN** (unencrypted) Reticulum destination. Do not enable ATAK encryption, and set `id_callsign` on the
-interface.
+On amateur bands **encryption is not allowed** and you **must identify with your callsign**. There, use
+`--sin-cifrar` (a **PLAIN** destination), do not enable ATAK encryption, and set `id_callsign` on the interface.
 
 > [!WARNING]
 > Only use frequencies and power levels allowed in your country and by your licence. Each band has its own power
